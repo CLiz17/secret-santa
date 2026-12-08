@@ -1,0 +1,50 @@
+name: Deploy Secret Santa page
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:     
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inject Apps Script URL from secret
+        env:
+          SANTA_API_URL: ${{ secrets.SANTA_API_URL }}
+        run: |
+          if [ -z "$SANTA_API_URL" ]; then
+            echo "::error::Secret SANTA_API_URL is not set (Settings → Secrets and variables → Actions)"
+            exit 1
+          fi
+          mkdir -p _site
+          cp index.html _site/index.html          
+          sed -i "s|PASTE_YOUR_WEB_APP_URL_HERE|${SANTA_API_URL}|" _site/index.html
+          if grep -q "PASTE_YOUR_WEB_APP_URL_HERE" _site/index.html; then
+            echo "::error::Placeholder was not replaced"
+            exit 1
+          fi
+          echo "API URL injected ✅"
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
